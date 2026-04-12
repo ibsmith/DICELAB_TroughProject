@@ -49,11 +49,17 @@ if __name__ == "__main__":
     videos_iacbchanges = folder_videos + '/iacbchanges'
     videos_kfrprofile = folder_videos + '/kfrprofile'
     videos_ucprofile= folder_videos + '/ucprofile'
+    videos_flowprofilecontour = folder_videos + '/flowprofilecontour'
+    videos_pressureprofile = folder_videos + '/pressureprofile'
+
 
     images_flowprofile = folder_images + '/flowprofile'
     images_iacbchanges = folder_images + '/iacbchanges'
     images_kfrprofile = folder_images + '/kfrprofile'
     images_ucprofile= folder_images + '/ucprofile'
+    images_flowprofilecontour = folder_images + '/flowprofilecontour'
+    images_pressureprofile = folder_images + '/pressureprofile'
+
 
     os.mkdir(folder_name)
     os.mkdir(folder_data)
@@ -64,14 +70,19 @@ if __name__ == "__main__":
     os.mkdir(videos_iacbchanges)
     os.mkdir(videos_kfrprofile)
     os.mkdir(videos_ucprofile)
+    os.mkdir(videos_flowprofilecontour)
+    os.mkdir(videos_pressureprofile)
     os.mkdir(images_flowprofile)
     os.mkdir(images_iacbchanges)
     os.mkdir(images_kfrprofile)
     os.mkdir(images_ucprofile)
+    os.mkdir(images_flowprofilecontour)
+    os.mkdir(images_pressureprofile)
     store_data(folder_name)
     
 #############################################################################
 # User Inputs
+
 
 
 UserInputFlag = input('\nDo you want to provide parameters? (if not, default parameters will be used) (y/n): ')
@@ -121,54 +132,78 @@ else:
     plotCreationFlag = False
     
 #############################################################################
+import pandas as pd
+intermittency = pd.read_csv("intermittency_1year.csv")*3600
+inter_time = (intermittency["time (hours)"].values)
+flow = intermittency["flow (1/0)"].values
+hemi = intermittency["hemipelagic (1/0)"].values
+#################################################################################
 
 titleCounter = 0
 dispflag = 0
-t_end = 3600*1000
-dt_output = 3600
+#t_end = 3600*1000
+t_end = max(inter_time)
+dt_output = 360000
+#dt_output = 144000
+
+
+
+
 n = 200
-o = 1
+o = 2
 geostaticflag = 0
+
 # material and numerical parameters
 par = initpar
-field = init1D.field(n, par)
-field_0 = init1D.field(n,par)
-field_prev = init1D.field(n,par)
+field = initMonterrey(n, par)
+field_0 = initMonterrey(n,par)
+field_prev = initMonterrey(n,par)
 
-# disk output and screen display parameters
-# t0 = (par.h0/par.g)^0.5;]
+
+
 t_output = np.arange(0, t_end + dt_output, dt_output)
 i_output = 1
 
 # main loop:
 firstTimeStep = 1
-# continue previous run
-# load field_202;
-# i_output = 203;
-# firstTimeStep = 0;
 iter = 1
 flux_x = None
 
-while field.t < t_end:          # Loops from begginning of field to end (usually 0-101)
+while field.t < t_end:          # Loops from begginning of field to end 
+
+    idx = np.abs(inter_time - field.t).argmin()
+    if flow[idx] == 0:
+        field.f = 0
+    else:
+        field.f = 1
+    if hemi[idx] == 0: 
+        field.h = 0
+    else: 
+        field.h = 1
 
     print(f'Iteration: {iter}')
 
     if np.logical_or((o == 1), (np.logical_and((o == 2), (iter % 2 == 1)))):
 
-        dt = timestep(field, par)           # timestep evaluation
+        dt = timestep(field, par)    # timestep evaluation
+        
         if firstTimeStep:
             dt = min(dt, 0.1)           
+            
             firstTimeStep = 0
-        # disp(['t = ' num2str(field.t) ' [sec]']); # time display
-    # empty outflowing pit
-    field.z_b[field.z_r == - 1000] = field.z_r[field.z_r == - 1000]
-    field.z_m[field.z_r == - 1000] = field.z_r[field.z_r == - 1000]
 
-    field.u[field.z_r == - 1000] = 0
-    field.v[field.z_r == - 1000] = 0
-    field.c_m[field.z_r == - 1000] = 0
-    field.k_m[field.z_r == - 1000] = 0
-    
+ 
+    # empty outflowing pit
+    field.z_b[field.z_r == - 6000] = field.z_r[field.z_r == - 6000]
+    field.z_m[field.z_r == - 6000] = field.z_r[field.z_r == - 6000]
+
+    field.u[field.z_r == - 6000] = 0
+    field.v[field.z_r == - 6000] = 0
+    field.c_m[field.z_r == - 6000] = 0
+    field.k_m[field.z_r == - 6000] = 0
+
+
+   
     # screen display:
     if np.logical_or((o == 1), (np.logical_and((o == 2), (iter % 2 == 1)))):
         if dispflag == 1:
@@ -179,22 +214,22 @@ while field.t < t_end:          # Loops from begginning of field to end (usually
     # disk output:
     if np.logical_and((np.logical_or((o == 1), (np.logical_and((o == 2), (iter % 2 == 1))))),
                       (np.logical_and((i_output <= len(t_output)), ((field.t + dt) > t_output[i_output])))):
-        # eval(np.array(['save field_', tag2str(i_output - 1), ' field field_0 field_prev dt']))
-        # eval('save field_', tag2str(i_output - 1), np.array['field field_0 field_prev dt'])
-        # fieldplot_2(field, field_0, field_prev, par, dt)
+      
     
         # ---------------------------------------     Plots/Graphs and data file generation       --------------------------------------- #
         # Generate data for the plot - Data Trimming for graphs
         # For graph generation. I just don't want to outsource it as I am not sure if its pass by reference or by value
-        field.x[field.z_b == 1000] = np.nan
-        field.x[field.z_b == -1000] = np.nan
+        field.x[field.z_b == 6000] = np.nan
+        field.x[field.z_b == -6000] = np.nan
 
         if plotCreationFlag:
 
             plotGenerator.generate_flowprofile(field, field_0, images_flowprofile + '/plot' + str(titleCounter) + '.png')
             plotGenerator.generate_ucprofile(field, images_ucprofile + '/plot' + str(titleCounter) + '.png')
             plotGenerator.generate_kfrprofile(field, par, images_kfrprofile + '/plot' + str(titleCounter) + '.png')
-            plotGenerator.generate_iacbchanges(field, field_prev, field_0, dt, images_iacbchanges + '/plot' + str(titleCounter) + '.png')
+            #plotGenerator.generate_iacbchanges(field, field_prev, field_0, dt, images_iacbchanges + '/plot' + str(titleCounter) + '.png')
+            #plotGenerator.generate_flowprofilecontour(field, field_0, images_flowprofilecontour + '/plot' + str(titleCounter)+'.png')
+            plotGenerator.generate_pressureprofile(field, images_pressureprofile + '/plot' + str(titleCounter) + '.png')
         
         # Writing field data to file
         filename = folder_data + '/field' + str(titleCounter) + '.txt'
@@ -203,7 +238,6 @@ while field.t < t_end:          # Loops from begginning of field to end (usually
 
         # Serialize data and store to file
         # Makes life easier when you want to read in the field objects later
-        # serializer.encode(titleCounter, field, field_0, field_prev, par)
         serializerObj = Serializer(field=field, field_0=field_0, field_prev=field_prev, par=par, dt=dt)
         serializerObj.encode(serializerObj, titleCounter, folder_serialized)
         # Incrementing title counter
@@ -213,72 +247,89 @@ while field.t < t_end:          # Loops from begginning of field to end (usually
 
     # book-keeping|
     field_prev = deep_copy(field, field_prev)
-    # half-step relaxation operator:
-    if np.logical_and((o == 2), (iter % 2 == 1)):
-        field = relax(field, par, 0.5 * dt, geostaticflag)
-    # extend field left and right:   
-    
-    field_x = mirror(field)
 
-    # computation of in-cell gradients:
-    # note: cell slopes are NOT recomputed for the second step of the predictor-corrector
-    if np.logical_or((o == 1), (np.logical_and((o == 2), (iter % 2 == 1)))):
-        grad_x = gradientVL(field_x, par, o)
-        #        grad_y = gradientVL(field_y,par,o);
-    # fluxing scheme (LHLL):
-
-    # Original --> flux_x = fluxLHLL_2('x', field_x, grad_x, par, dt) # grad_x can be undefined but maybe we don't care?
-
-    # (magnitude of sediment flux across the Hydraulic jump in the horizontal direction of the flow)
-    flux_x = fluxLHLL(field_x, grad_x, par, dt)
-
-
-    # impose BC at upstream inflow section
-    # WORKS
-    flux_x = bc_1D(flux_x, field_x, par)
-
-    # Original flux_y line of code    
-    flux_y = createFluxY(field)
-    
-    #hyperbolic operator:
-    if o == 1:
-        # 1st order forward Euler:
-        field = hyperbolic(field, flux_x, flux_y, par, dt)
-        # relaxation operator:
-        field = relax(field, par, dt, geostaticflag)
-        # time update
+    if field.f == 0:
+        if field.h == 0:
+            field.z_m = field.z_b
+        else:
+            field.z_b = field.z_b + dt*par.v_hemi
+            field.z_m = field.z_b 
+         # time update
         field.t = field.t + dt
 
-    else:
-        if o == 2:
-            # 2nd order predictor-corrector (Alcrudo & Garcia-Navarro 1993):
-            if iter % 2 == 1:
-                # book-keeping of previous field:
-                # field_prev = field
-                field_prev = deep_copy(field, field_prev)
-                # predictor step:
-                field = hyperbolic(field, flux_x, flux_y, par, 0.5 * dt)
-            else:
-                # corrector step:
-                field = hyperbolic(field_prev, flux_x, flux_y, par, dt)
-                # half-step relaxation operator:
-                field = relax(field, par, 0.5 * dt, geostaticflag)
-                # time update:
-                field.t = field.t + dt
-    
+    elif field.f == 1:    
+        # half-step relaxation operator:
+        if np.logical_and((o == 2), (iter % 2 == 1)):
+            field = relax(field, par, 0.5 * dt, geostaticflag)
+            
+
+        # extend field left and right:   
+        field_x = mirror(field)
+
+        # computation of in-cell gradients:
+        # note: cell slopes are NOT recomputed for the second step of the predictor-corrector
+        if np.logical_or((o == 1), (np.logical_and((o == 2), (iter % 2 == 1)))):
+            grad_x = gradientVL(field_x, par, o)
+       
+        # fluxing scheme (LHLL):
+
+        
+        # (magnitude of sediment flux across the Hydraulic jump in the horizontal direction of the flow)
+        flux_x = fluxLHLL(field_x, grad_x, par, dt)
+     
+
+
+        # impose BC at upstream inflow section
+        flux_x = bc_1D(flux_x, field_x, par)
+     
+        # Original flux_y line of code    
+        flux_y = createFluxY(field)
+            
+        #hyperbolic operator:
+        if o == 1:
+            # 1st order forward Euler:
+            field = hyperbolic(field, flux_x, flux_y, par, dt)
+                
+            # relaxation operator:
+            field = relax(field, par, dt, geostaticflag)
+            # time update
+            field.t = field.t + dt
+            
+
+        else:
+            if o == 2:
+                # 2nd order predictor-corrector (Alcrudo & Garcia-Navarro 1993):
+                if iter % 2 == 1:
+                    # book-keeping of previous field:
+                    field_prev = deep_copy(field, field_prev)
+                    # predictor step:
+                    field = hyperbolic(field, flux_x, flux_y, par, 0.5 * dt)
+                    
+                else:
+                    # corrector step:
+                    field = hyperbolic(field_prev, flux_x, flux_y, par, dt)
+                    # half-step relaxation operator:
+                    field = relax(field, par, 0.5 * dt, geostaticflag)
+                    # time update:
+                    field.t = field.t + dt
+
+
+
+
+
     iter = iter + 1
     
-    # 206516
-    if iter == 206516:
+    # 206516 # 406516
+    if iter == 4*406516:
+        
         break
-    if titleCounter == 102:
+    if titleCounter == 166: #102
         break
 
 
 
+############################# make gif
 print("\nSimulation complete!")
-
-############################# make gif 
 
 png_folder_path = images_flowprofile
 output_gif_path = videos_flowprofile + "/flowprofile.gif"
@@ -292,10 +343,25 @@ png_folder_path = images_kfrprofile
 output_gif_path = videos_kfrprofile + "/kfrprofile.gif"
 gifMaker.create_gif(png_folder_path, output_gif_path, duration=150)
 
-png_folder_path = images_iacbchanges
+'''png_folder_path = images_iacbchanges
 output_gif_path = videos_iacbchanges + "/iacbchanges.gif"
 gifMaker.create_gif(png_folder_path, output_gif_path, duration=150)
 
+png_folder_path = images_flowprofilecontour
+output_gif_path = videos_flowprofilecontour + "/flowprofilecontour.gif"
+gifMaker.create_gif(png_folder_path, output_gif_path, duration= 150)'''
+
+png_folder_path = images_pressureprofile
+output_gif_path = videos_pressureprofile + "/pressureprofile.gif"
+gifMaker.create_gif(png_folder_path, output_gif_path, duration=150)
+
+
+gifMaker.create_combined_gif(
+    images_flowprofile,
+    images_ucprofile,
+    images_kfrprofile,
+    videos_flowprofile + "/combined_profiles.gif",
+    duration=150
+)
+
 print("GIFs saved!")
-
-
